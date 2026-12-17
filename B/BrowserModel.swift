@@ -61,6 +61,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     var progress: Double = 0
     var failure: BrowserNavigationFailure?
     var wasStopped = false
+    var isMediaDocument = false
   }
   private var loadingStates: [UUID: LoadingState] = [:]
   private var activeNavigations: [UUID: WKNavigation] = [:]
@@ -659,6 +660,10 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
       finishNavigationForDownload(sourceID)
       decisionHandler(.download)
     } else {
+      if navigationResponse.isForMainFrame {
+        let mime = navigationResponse.response.mimeType?.lowercased() ?? ""
+        loadingStates[sourceID]?.isMediaDocument = mime.hasPrefix("video/") || mime.hasPrefix("audio/")
+      }
       decisionHandler(.allow)
     }
   }
@@ -749,6 +754,13 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     guard !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled),
           let id = retainedViews.first(where: { $0.value === view })?.key,
           activeNavigations[id] === navigation, !isClearingData else { return }
+    // WebKit reports the handoff to its media player as a failed document load.
+    // This legacy WebKitErrorDomain code is distinct from WKErrorDomain and HTTP 204.
+    if error.domain == "WebKitErrorDomain", error.code == 204, loadingStates[id]?.isMediaDocument == true {
+      loadingStates[id] = LoadingState(progress: 1)
+      if id == selectedTabID { updateLoadingPresentation() }
+      return
+    }
     let failedURL = (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
       ?? requestedURLs[id] ?? view.url ?? Self.homeURL
     loadingStates[id] = LoadingState(failure: BrowserNavigationFailure(error: error, url: failedURL))
