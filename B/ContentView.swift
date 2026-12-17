@@ -226,11 +226,14 @@ struct ContentView: View {
   }
 
   private var actionMenu: some View {
-    ZStack {
+    let groupID = previewGroupID ?? browser.selectedGroupID
+    let menu = browser.tabMenu(for: groupID)
+    let previewTab = menu.tabs.first { $0.id == previewTabID }
+    return ZStack {
       TabPreviewBackground(
         previews: browser.previews,
         motion: previewMotion,
-        tab: menuTabs.first { $0.id == previewTabID }
+        tab: previewTab
       )
       Color.clear
         .ignoresSafeArea()
@@ -243,10 +246,10 @@ struct ContentView: View {
           if isEditingAddress {
             addressEntry
               .padding(.horizontal, 32)
-          } else {
+          } else if let selectedID = menu.selectedID {
             TabSwitcher(
-              tabs: menuTabs,
-              selectedTabID: menuSelectedTabID,
+              tabs: menu.tabs,
+              selectedTabID: selectedID,
               previewTabID: $previewTabID,
               onSelect: browser.selectTab,
               onEdit: editTab,
@@ -254,7 +257,7 @@ struct ContentView: View {
               onScrollCommit: commitScrolledTab,
               previewMotion: previewMotion
             )
-            .id(menuGroupID)
+            .id(groupID)
             .allowsHitTesting(previewGroupID == nil)
             .frame(height: min(TabSwitcher.maximumCenteredHeight,
                                max(48, geometry.size.height - 2 * max(112, bottomActionsHeight + 20))))
@@ -302,7 +305,7 @@ struct ContentView: View {
       .disabled(browser.isClearingData)
     }
     .overlay(alignment: .bottom) {
-      bottomActions
+      bottomActions(previewTab: previewTab)
         .disabled(previewGroupID != nil)
         .padding(.horizontal, 16)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomActionsHeight = $0 }
@@ -313,25 +316,13 @@ struct ContentView: View {
     .accessibilityAction(.escape) { dismissMenu() }
   }
 
-  private var menuGroupID: UUID { previewGroupID ?? browser.selectedGroupID }
-
-  private var menuTabs: [BrowserTab] {
-    browser.tabs.filter { $0.owningGroupID == menuGroupID }
-  }
-
-  private var menuSelectedTabID: UUID {
-    if menuGroupID == browser.selectedGroupID { return browser.selectedTabID }
-    let rememberedID = browser.groups.first { $0.id == menuGroupID }?.selectedTabID
-    return menuTabs.first { $0.id == rememberedID }?.id ?? menuTabs.first?.id ?? browser.selectedTabID
-  }
-
   private func previewGroup(_ id: UUID) {
     guard previewGroupID != id else { return }
     previewMotion.reset(reduceMotion: reduceMotion)
     isEditingAddress = false
     isAddressFocused = false
     previewGroupID = id
-    previewTabID = menuTabs.first { $0.id == menuSelectedTabID }?.id
+    previewTabID = browser.tabMenu(for: id).selectedID
   }
 
   private var addressEntry: some View {
@@ -364,7 +355,7 @@ struct ContentView: View {
     if let id = previewTabID, browser.currentTabs.contains(where: { $0.id == id }) { browser.selectTab(id) }
   }
 
-  private var bottomActions: some View {
+  private func bottomActions(previewTab: BrowserTab?) -> some View {
     VStack(spacing: 4) {
       if let statusMessage = browser.statusMessage {
         Text(statusMessage)
@@ -376,7 +367,7 @@ struct ContentView: View {
       }
 
       BrowserBottomMenu(showsForward: isForwardNavigationEnabled) { action in
-        bottomActionButton(action)
+        bottomActionButton(action, previewTab: previewTab)
       }
       .font(.system(size: 24))
       .buttonStyle(.plain)
@@ -387,7 +378,7 @@ struct ContentView: View {
   }
 
   @ViewBuilder
-  private func bottomActionButton(_ action: BrowserMenuAction) -> some View {
+  private func bottomActionButton(_ action: BrowserMenuAction, previewTab: BrowserTab?) -> some View {
     switch action {
     case .back:
       Button {
@@ -433,7 +424,7 @@ struct ContentView: View {
         menuIcon(browser.isLoadingTab(previewTabID) ? "로딩 중지" : "새로고침",
                  systemImage: browser.isLoadingTab(previewTabID) ? "xmark" : "arrow.clockwise", size: 52)
       }
-      .disabled(menuTabs.first { $0.id == previewTabID }?.isStartPage == true && !browser.isLoadingTab(previewTabID) && browser.navigationFailure == nil)
+      .disabled(previewTab?.isStartPage == true && !browser.isLoadingTab(previewTabID) && browser.navigationFailure == nil)
     case .home:
       Button {
         selectPreviewTab()
@@ -453,11 +444,11 @@ struct ContentView: View {
           browser.statusMessage = "즐겨찾기에 추가했습니다."
         }
       } label: {
-        let url = menuTabs.first { $0.id == previewTabID }?.url ?? browser.currentURL
+        let url = previewTab?.url ?? browser.currentURL
         menuIcon(favorites.contains(url: url) ? "즐겨찾기 삭제" : "즐겨찾기 추가",
                  systemImage: favorites.contains(url: url) ? "star.fill" : "star", size: 52)
       }
-      .disabled(menuTabs.first { $0.id == previewTabID }?.isStartPage != false)
+      .disabled(previewTab?.isStartPage != false)
     case .keepAlive:
       Button {
         selectPreviewTab()
@@ -478,7 +469,7 @@ struct ContentView: View {
       } label: {
         menuIcon("웹사이트 번역", systemImage: "translate", size: 52)
       }
-      .disabled(menuTabs.first { $0.id == previewTabID }?.isStartPage != false)
+      .disabled(previewTab?.isStartPage != false)
     case .clearCache:
       Button(action: browser.clearCache) {
         if browser.isClearingCache {

@@ -286,9 +286,25 @@ final class ContentBlockerStore: ObservableObject {
     let data = try Data(contentsOf: file)
     guard let text = String(data: data, encoding: .utf8),
           text.hasPrefix("[Adblock"), text.contains("! Title: " + name),
-          text.split(whereSeparator: \.isNewline).count > 1000 else { throw FilterError.invalidDownload(name) }
+          hasEnoughFilterLines(text) else { throw FilterError.invalidDownload(name) }
     return Download(name: name, text: text, digest: digest(data), etag: http.value(forHTTPHeaderField: "ETag"),
                     modified: http.value(forHTTPHeaderField: "Last-Modified"))
+  }
+
+  // Match split(whereSeparator: \.isNewline) without materializing the whole list.
+  nonisolated private static func hasEnoughFilterLines(_ text: String) -> Bool {
+    var count = 0
+    var atLineStart = true
+    for character in text {
+      if character.isNewline {
+        atLineStart = true
+      } else if atLineStart {
+        count += 1
+        if count > 1000 { return true }
+        atLineStart = false
+      }
+    }
+    return false
   }
 
   nonisolated private static func digest(_ data: Data) -> String {

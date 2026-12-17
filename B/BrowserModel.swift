@@ -76,6 +76,16 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
   var isClearingData: Bool { isClearingCache || isClearingHistory || isDeletingGroup }
   var currentGroup: BrowserTabGroup { groups.first { $0.id == selectedGroupID }! }
   var currentTabs: [BrowserTab] { tabs.filter { $0.owningGroupID == selectedGroupID } }
+
+  func tabMenu(for groupID: UUID) -> (tabs: [BrowserTab], selectedID: UUID?) {
+    let groupTabs = tabs.filter { $0.owningGroupID == groupID }
+    guard !groupTabs.isEmpty else { return (groupTabs, nil) }
+    if groupID == selectedGroupID { return (groupTabs, selectedTabID) }
+    let rememberedID = groups.first { $0.id == groupID }?.selectedTabID
+    let selected = groupTabs.first { $0.id == rememberedID } ?? groupTabs.first
+    return (groupTabs, selected?.id)
+  }
+
   var isStartPage: Bool { currentURL == Self.homeURL && !isLoading && navigationFailure == nil }
   var addressText: String {
     let url = navigationFailure?.url ?? currentURL
@@ -97,14 +107,14 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     }
   }
 
-  private var openerTabID: UUID? {
+  private var openerTab: BrowserTab? {
     guard let id = tabs.first(where: { $0.id == selectedTabID })?.openerTabID,
-          id != selectedTabID, currentTabs.contains(where: { $0.id == id }) else { return nil }
-    return id
+          id != selectedTabID else { return nil }
+    return tabs.first { $0.id == id && $0.owningGroupID == selectedGroupID }
   }
 
   var canReturnToOpener: Bool {
-    !isClearingData && !webView.canGoBack && openerTabID != nil
+    !isClearingData && !webView.canGoBack && openerTab != nil
   }
 
   override init() {
@@ -173,6 +183,14 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
   func selectTab(_ id: UUID) {
     guard !isClearingData, id != selectedTabID,
           let tab = tabs.first(where: { $0.id == id }) else { return }
+    activateTab(tab)
+    trimRetainedViews()
+    scheduleSave()
+  }
+
+  // The caller enforces the retention limit once the tab list is final.
+  private func activateTab(_ tab: BrowserTab) {
+    let id = tab.id
     translation.cancel()
     if !isShowingTabPreview { captureCurrentPreview() }
     webView.setBrowserMediaSuspended(true)
@@ -193,8 +211,6 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     webView.setBrowserMediaSuspended(isInBackground || isShowingTabPreview)
     updateNavigationAvailability()
     updateLoadingPresentation()
-    trimRetainedViews()
-    scheduleSave()
   }
 
   func isKeepAlivePinned(in id: UUID?) -> Bool {
@@ -256,7 +272,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
       selectTab(tab.id)
     }
     if !tab.isStartPage { startNavigation(request, in: view, tabID: tab.id) }
-    trimRetainedViews()
+    if inBackground { trimRetainedViews() }
   }
 
   func addGroup(named name: String) {
@@ -330,18 +346,30 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
   func closeTab(_ id: UUID, selectNeighbor: Bool = false) {
     let groupTabs = currentTabs
     guard !isClearingData, let index = groupTabs.firstIndex(where: { $0.id == id }) else { return }
+    let next: BrowserTab?
     if groupTabs.count == 1 {
-      addTab()
+      let start = BrowserTab(url: Self.homeURL, groupID: selectedGroupID)
+      tabs.append(start)
+      next = start
     } else if selectedTabID == id || selectNeighbor {
       // The switcher shows this same order: prefer the row directly above,
       // or the row below when closing the first tab.
       let nextIndex = index > 0 ? index - 1 : index + 1
-      selectTab(groupTabs[nextIndex].id)
+      next = groupTabs[nextIndex]
+    } else {
+      next = nil
     }
+    closeTab(id, selecting: next)
+  }
+
+  private func closeTab(_ id: UUID, selecting next: BrowserTab?) {
+    if let next, next.id != selectedTabID { activateTab(next) }
     discard(id)
     tabs.removeAll { $0.id == id }
     for index in tabs.indices where tabs[index].openerTabID == id { tabs[index].openerTabID = nil }
     recency.removeAll { $0 == id }
+    // Counting the closing tab while restoring its replacement can evict a third tab.
+    trimRetainedViews()
     updateNavigationAvailability()
     rememberSelection()
     scheduleSave()
@@ -353,15 +381,13 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     updateLoadingPresentation()
     if webView.canGoBack {
       webView.goBack()
-    } else if let openerTabID {
-      let childID = selectedTabID
-      selectTab(openerTabID)
-      closeTab(childID)
+    } else if let openerTab {
+      closeTab(selectedTabID, selecting: openerTab)
     }
   }
 
   private func updateNavigationAvailability() {
-    let nextCanGoBack = webView.canGoBack || openerTabID != nil
+    let nextCanGoBack = webView.canGoBack || openerTab != nil
     if canGoBack != nextCanGoBack { canGoBack = nextCanGoBack }
     if canGoForward != webView.canGoForward { canGoForward = webView.canGoForward }
   }
