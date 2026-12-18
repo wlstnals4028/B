@@ -269,7 +269,7 @@ struct ContentView: View {
             .id(groupID)
             .allowsHitTesting(previewGroupID == nil)
             .frame(height: min(TabSwitcher.maximumCenteredHeight,
-                               max(48, geometry.size.height - 2 * max(112, bottomActionsHeight + 20))))
+                               max(TabSwitcher.rowHeight, geometry.size.height - 2 * max(112, bottomActionsHeight + 20))))
           }
         }
         .frame(maxWidth: 600)

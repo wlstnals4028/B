@@ -696,6 +696,9 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
       view.observe(\.url, options: [.initial, .new]) { [weak self] view, _ in
         self?.scheduleNavigationUpdate(for: view, tabID: tabID)
       },
+      view.observe(\.title, options: [.new]) { [weak self] view, _ in
+        self?.scheduleNavigationUpdate(for: view, tabID: tabID)
+      },
       view.observe(\.canGoBack, options: [.initial, .new]) { [weak self] view, _ in
         self?.scheduleNavigationUpdate(for: view, tabID: tabID)
       },
@@ -715,12 +718,25 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     DispatchQueue.main.async { [weak self, weak view] in
       guard let self, let view, self.retainedViews[tabID] === view,
             let index = self.tabs.firstIndex(where: { $0.id == tabID }) else { return }
-      if let url = view.url, self.tabs[index].url != url {
-        self.previews.invalidate(tabID, navigatingTo: url)
-        if self.tabs[index].url.host != url.host || self.tabs[index].url.scheme != url.scheme
-          || self.tabs[index].url.port != url.port { self.tabs[index].faviconURL = nil }
-        self.tabs[index].url = url
-        self.scheduleSave()
+      if let url = view.url {
+        var tab = self.tabs[index]
+        if tab.url != url {
+          self.previews.invalidate(tabID, navigatingTo: url)
+          if tab.url.host != url.host || tab.url.scheme != url.scheme || tab.url.port != url.port {
+            tab.faviconURL = nil
+          }
+          tab.url = url
+          tab.pageTitle = nil
+        }
+        // A provisional navigation can still expose the previous document's title.
+        if !view.isLoading, !tab.isStartPage {
+          let title = (view.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+          tab.pageTitle = title.isEmpty ? nil : String(title.prefix(256))
+        }
+        if tab != self.tabs[index] {
+          self.tabs[index] = tab
+          self.scheduleSave()
+        }
       }
       guard tabID == self.selectedTabID else { return }
       if let url = view.url, self.currentURL != url { self.currentURL = url }
@@ -774,6 +790,7 @@ final class BrowserModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
           activeNavigations[id] == nil || activeNavigations[id] === navigation else { return }
     loadingStates[id] = LoadingState(progress: 1)
     if id == selectedTabID { updateLoadingPresentation() }
+    scheduleNavigationUpdate(for: webView, tabID: id)
     guard pageURL != Self.homeURL else { return }
     if id == selectedTabID, !isInBackground, !isClearingData,
        var tab = tabs.first(where: { $0.id == id }) {

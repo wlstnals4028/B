@@ -3,13 +3,14 @@ import Foundation
 struct BrowserTab: Identifiable, Codable, Equatable {
   var id = UUID()
   var url: URL
+  var pageTitle: String?
   var faviconURL: URL?
   var openerTabID: UUID?
   var groupID: UUID?
   var isKeepAlivePinned = false
 
   private enum CodingKeys: String, CodingKey {
-    case id, url, faviconURL, openerTabID, groupID, isKeepAlivePinned
+    case id, url, pageTitle, faviconURL, openerTabID, groupID, isKeepAlivePinned
   }
 
   var owningGroupID: UUID { groupID ?? BrowserTabGroup.legacyID }
@@ -20,8 +21,9 @@ struct BrowserTab: Identifiable, Codable, Equatable {
   }
 
   var displayTitle: String {
+    if isStartPage { return domain }
     guard isGoogleSearch, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-      return domain
+      return pageTitle ?? domain
     }
     // In a form query, + means a space; an escaped %2B still means a plus.
     components.percentEncodedQuery = components.percentEncodedQuery?
@@ -69,6 +71,7 @@ extension BrowserTab {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = try container.decode(UUID.self, forKey: .id)
     url = try container.decode(URL.self, forKey: .url)
+    pageTitle = try container.decodeIfPresent(String.self, forKey: .pageTitle)
     faviconURL = try container.decodeIfPresent(URL.self, forKey: .faviconURL)
     openerTabID = try container.decodeIfPresent(UUID.self, forKey: .openerTabID)
     groupID = try container.decodeIfPresent(UUID.self, forKey: .groupID)

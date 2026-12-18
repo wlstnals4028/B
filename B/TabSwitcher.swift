@@ -2,7 +2,8 @@ import SwiftUI
 import UIKit
 
 struct TabSwitcher: View {
-  static let maximumCenteredHeight: CGFloat = 48 * 7
+  static let rowHeight: CGFloat = 50
+  static let maximumCenteredHeight = rowHeight * 7
 
   let tabs: [BrowserTab]
   let selectedTabID: UUID
@@ -19,7 +20,6 @@ struct TabSwitcher: View {
   @State private var didScrollByTouch = false
   @State private var releasedTabID: UUID?
   @State private var haptics: UISelectionFeedbackGenerator?
-  private let rowHeight: CGFloat = 48
   private let additionalTopRows = 1
   private let additionalBottomRows = 1
 
@@ -27,8 +27,8 @@ struct TabSwitcher: View {
     GeometryReader { geometry in
       ScrollViewReader { position in
         decoratedScrollView(height: geometry.size.height)
-          .frame(height: geometry.size.height + rowHeight * CGFloat(additionalTopRows + additionalBottomRows))
-          .offset(y: -rowHeight * CGFloat(additionalTopRows))
+          .frame(height: geometry.size.height + Self.rowHeight * CGFloat(additionalTopRows + additionalBottomRows))
+          .offset(y: -Self.rowHeight * CGFloat(additionalTopRows))
           .onAppear { centerSelectedTab(using: position, preservingPreview: true) }
           .onChange(of: selectedTabID) { _, _ in
             guard !isScrolling else { return }
@@ -71,13 +71,13 @@ struct TabSwitcher: View {
 
   private func decoratedScrollView(height: CGFloat) -> some View {
     let restingHeight: CGFloat = min(height, Self.maximumCenteredHeight)
-    let expandedHeight = height + rowHeight * CGFloat(additionalTopRows + additionalBottomRows)
+    let expandedHeight = height + Self.rowHeight * CGFloat(additionalTopRows + additionalBottomRows)
     let visibleHeight: CGFloat = isScrolling ? expandedHeight : restingHeight
 
     return tabScrollView(height: height)
       .mask {
         // Fade moving rows into the preview before they reach the clipped edge.
-        TabListMask(visibleHeight: visibleHeight, fadeHeight: isScrolling ? rowHeight : rowHeight / 2)
+        TabListMask(visibleHeight: visibleHeight, fadeHeight: isScrolling ? Self.rowHeight : Self.rowHeight / 2)
           .frame(height: expandedHeight)
       }
       .overlay {
@@ -89,13 +89,13 @@ struct TabSwitcher: View {
       .overlay(alignment: .top) {
         if !isScrolling {
           Color.clear.contentShape(Rectangle()).onTapGesture(perform: onDismiss)
-            .frame(height: rowHeight * CGFloat(additionalTopRows))
+            .frame(height: Self.rowHeight * CGFloat(additionalTopRows))
         }
       }
       .overlay(alignment: .bottom) {
         if !isScrolling {
           Color.clear.contentShape(Rectangle()).onTapGesture(perform: onDismiss)
-            .frame(height: rowHeight * CGFloat(additionalBottomRows))
+            .frame(height: Self.rowHeight * CGFloat(additionalBottomRows))
         }
       }
       .onScrollPhaseChange { oldPhase, phase, context in
@@ -113,10 +113,10 @@ struct TabSwitcher: View {
       }
       .scrollTargetLayout()
       // Real content padding lets even the first/last tab sit at the center.
-      .padding(.vertical, max(0, (height - rowHeight) / 2))
+      .padding(.vertical, max(0, (height - Self.rowHeight) / 2))
     }
-    .contentMargins(.top, rowHeight * CGFloat(additionalTopRows), for: .scrollContent)
-    .contentMargins(.bottom, rowHeight * CGFloat(additionalBottomRows), for: .scrollContent)
+    .contentMargins(.top, Self.rowHeight * CGFloat(additionalTopRows), for: .scrollContent)
+    .contentMargins(.bottom, Self.rowHeight * CGFloat(additionalBottomRows), for: .scrollContent)
     .scrollIndicators(.hidden)
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never, anchor: .center))
     .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -126,7 +126,7 @@ struct TabSwitcher: View {
     } action: { _, offset in
       previewMotion.sample(offset: offset)
       guard releasedTabID == nil, !tabs.isEmpty else { return }
-      let index = Int((offset / rowHeight).rounded())
+      let index = Int((offset / Self.rowHeight).rounded())
       let boundedIndex = min(max(index, 0), tabs.count - 1)
       let nextID = tabs[boundedIndex].id
       if centeredID != nextID { centeredID = nextID }
@@ -145,7 +145,6 @@ struct TabSwitcher: View {
       isExpanded: isScrolling,
       isSelected: tab.id == focusID,
       isBlurred: rowIndex < focusIndex - clearRowsAbove || rowIndex > focusIndex + clearRowsBelow,
-      rowHeight: rowHeight,
       onActivate: { activateTab(tab.id) },
       onOpen: {
         previewTabID = tab.id
@@ -172,8 +171,8 @@ struct TabSwitcher: View {
   private func emptyAreaOverlay(height: CGFloat, restingHeight: CGFloat) -> some View {
     let index: Int = tabs.firstIndex(where: { $0.id == centeredID }) ?? 0
     let outside: CGFloat = max(0, (height - restingHeight) / 2)
-    let emptyAbove: CGFloat = max(outside, height / 2 - rowHeight * (CGFloat(index) + 0.5))
-    let emptyBelow: CGFloat = max(outside, height / 2 - rowHeight * (CGFloat(tabs.count - index) - 0.5))
+    let emptyAbove: CGFloat = max(outside, height / 2 - Self.rowHeight * (CGFloat(index) + 0.5))
+    let emptyBelow: CGFloat = max(outside, height / 2 - Self.rowHeight * (CGFloat(tabs.count - index) - 0.5))
 
     // The mask does not affect hit testing; blank space still dismisses the menu.
     return VStack(spacing: 0) {
@@ -199,7 +198,7 @@ struct TabSwitcher: View {
     // .decelerating starts when the finger lifts, not when momentum stops.
     if oldPhase == .interacting, phase != .interacting, phase != .tracking,
        didScrollByTouch, !tabs.isEmpty {
-      let index = min(max(Int((offset / rowHeight).rounded()), 0), tabs.count - 1)
+      let index = min(max(Int((offset / Self.rowHeight).rounded()), 0), tabs.count - 1)
       // Commit the page already shown in the preview, not a snapping destination.
       let previewID = previewTabID ?? centeredID
       let id = tabs.first(where: { $0.id == previewID })?.id ?? tabs[index].id
@@ -236,7 +235,6 @@ private struct TabSwitcherRow: View {
   let isExpanded: Bool
   let isSelected: Bool
   let isBlurred: Bool
-  let rowHeight: CGFloat
   let onActivate: () -> Void
   let onOpen: () -> Void
   let onDismiss: () -> Void
@@ -248,20 +246,29 @@ private struct TabSwitcherRow: View {
       .opacity(isBlurred ? 0.18 : 1)
   }
 
+  private var showsFullURL: Bool { isExpanded && !tab.isGoogleSearch && !tab.isStartPage }
+
   private var accessibleRow: some View {
     addressRow
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(isExpanded && !tab.isGoogleSearch ? tab.url.browserDisplayAddress : tab.displayTitle)
+      .accessibilityLabel(Text(verbatim: accessibilityTitle))
       .accessibilityValue(isSelected ? "선택된 탭" : "탭")
       .accessibilityAddTraits(.isButton)
       .accessibilityAction(.default, onActivate)
       .accessibilityAction(named: Text("탭 열기"), onOpen)
   }
 
+  private var accessibilityTitle: String {
+    let address = showsFullURL ? tab.url.browserDisplayAddress : tab.domain
+    let title = tab.displayTitle
+    return title == tab.domain ? address : "\(title), \(address)"
+  }
+
   private var addressRow: some View {
-    TabAddressRow(tab: tab, isExpanded: isExpanded, onActivate: onActivate, onDismiss: onDismiss)
+    TabAddressRow(tab: tab, showsFullURL: showsFullURL, isSelected: isSelected,
+                  onActivate: onActivate, onDismiss: onDismiss)
       .opacity(isSelected ? 1 : 0.65)
-      .frame(height: rowHeight)
+      .frame(height: TabSwitcher.rowHeight)
       .frame(maxWidth: .infinity)
   }
 }
@@ -288,36 +295,73 @@ private struct TabListMask: View {
 
 private struct TabAddressRow: View {
   let tab: BrowserTab
-  let isExpanded: Bool
+  let showsFullURL: Bool
+  let isSelected: Bool
   let onActivate: () -> Void
   let onDismiss: () -> Void
-  private let font = UIFont.systemFont(ofSize: 22, weight: .medium)
 
   private var addressAnchor: String { "address-\(tab.id.uuidString)" }
-  private var showsFullURL: Bool { isExpanded && !tab.isGoogleSearch && !tab.isStartPage }
 
   var body: some View {
     GeometryReader { geometry in
       let parts = tab.addressParts
-      let core = tab.isGoogleSearch ? tab.displayTitle : parts.domain
-      let coreWidth = min(textWidth(core), max(1, geometry.size.width - 88))
-      let leftWidth = textWidth(parts.prefix) + 30
-      let rightWidth = textWidth(parts.suffix)
-      let wing = max(leftWidth, rightWidth)
-      let minimumWing = max(0, (geometry.size.width - coreWidth) / 2)
-      let wingWidth = tab.isGoogleSearch ? minimumWing : max(minimumWing, wing + 12)
+      let title = tab.displayTitle
+      let hasTitle = title != parts.domain
+      let titleFont = UIFont.systemFont(ofSize: 17, weight: isSelected ? .semibold : .medium)
+      let addressFont = hasTitle ? UIFont.systemFont(ofSize: 12) : titleFont
+      let maxWidth = max(1, geometry.size.width - 88)
+      let domainWidth = min(textWidth(parts.domain, font: addressFont), maxWidth)
+      let titleWidth = hasTitle ? min(textWidth(title, font: titleFont), maxWidth) : 0
+      let minimumWing = max(0, (geometry.size.width - domainWidth) / 2)
+      let wingWidth = showsFullURL
+        ? max(minimumWing, textWidth(parts.prefix, font: addressFont) + 42,
+              textWidth(parts.suffix, font: addressFont) + 12)
+        : minimumWing
 
-      // Equal-width side columns keep the domain centered. The path occupies
-      // its own column after the domain instead of overlapping it in an overlay.
       ScrollViewReader { position in
         ScrollView(.horizontal) {
-          addressContent(
-            core: core,
-            coreWidth: coreWidth,
-            wingWidth: wingWidth,
-            prefix: parts.prefix,
-            suffix: parts.suffix
-          )
+          // Equal side columns anchor the domain. Leave room for the wider
+          // of the two lines beside the favicon when the URL is collapsed.
+          HStack(spacing: 0) {
+            HStack(spacing: 8) {
+              FaviconView(tab: tab)
+                .offset(y: showsFullURL && hasTitle ? 12 : 0)
+              if showsFullURL {
+                Text(verbatim: parts.prefix)
+                  .foregroundStyle(.secondary)
+                  .padding(.top, hasTitle ? 20 : 0)
+              }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.trailing, showsFullURL ? 0 : 8 + max(0, titleWidth - domainWidth) / 2)
+            .tabTapTarget(onActivate)
+            .frame(width: wingWidth, alignment: .trailing)
+
+            Text(verbatim: parts.domain)
+              .frame(width: domainWidth)
+              .padding(.top, hasTitle ? 20 : 0)
+              .tabTapTarget(onActivate)
+              .id(addressAnchor)
+
+            Text(verbatim: showsFullURL ? parts.suffix : "")
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: true, vertical: false)
+              .padding(.top, hasTitle ? 20 : 0)
+              .tabTapTarget(onActivate)
+              .frame(width: wingWidth, alignment: .leading)
+          }
+          .font(Font(addressFont))
+          .overlay {
+            if hasTitle {
+              Text(verbatim: title)
+                .font(Font(titleFont))
+                .frame(width: titleWidth)
+                .padding(.bottom, 18)
+                .tabTapTarget(onActivate)
+            }
+          }
+          .lineLimit(1)
+          .foregroundStyle(.primary)
           .frame(height: geometry.size.height)
           .background {
             Color.clear
@@ -328,8 +372,6 @@ private struct TabAddressRow: View {
         .scrollIndicators(.hidden)
         .defaultScrollAnchor(.center)
         .scrollDisabled(!showsFullURL)
-        .font(.system(size: 22, weight: .medium))
-        .foregroundStyle(.primary)
         .onChange(of: showsFullURL) { _, expanded in
           if !expanded { position.scrollTo(addressAnchor, anchor: .center) }
         }
@@ -337,54 +379,15 @@ private struct TabAddressRow: View {
     }
   }
 
-  private func addressContent(
-    core: String,
-    coreWidth: CGFloat,
-    wingWidth: CGFloat,
-    prefix: String,
-    suffix: String
-  ) -> some View {
-    HStack(spacing: 0) {
-      addressPrefix(prefix)
-        .frame(height: 44)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onActivate)
-        // Reserve centering space outside the URL's tap target.
-        .frame(width: wingWidth, alignment: .trailing)
-
-      Text(core)
-        .lineLimit(1)
-        .frame(width: coreWidth, height: 44)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onActivate)
-        .id(addressAnchor)
-
-      Text(showsFullURL ? suffix : "")
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
-        .frame(height: 44)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onActivate)
-        .frame(width: wingWidth, alignment: .leading)
-    }
-  }
-
-  private func addressPrefix(_ prefix: String) -> some View {
-    HStack(spacing: 8) {
-      FaviconView(tab: tab)
-      if showsFullURL {
-        Text(prefix)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .fixedSize(horizontal: true, vertical: false)
-      }
-    }
-    .fixedSize(horizontal: true, vertical: false)
-    .padding(.trailing, showsFullURL ? 0 : 8)
-  }
-
-  private func textWidth(_ value: String) -> CGFloat {
+  private func textWidth(_ value: String, font: UIFont) -> CGFloat {
     ceil((value as NSString).size(withAttributes: [.font: font]).width)
+  }
+}
+
+private extension View {
+  func tabTapTarget(_ action: @escaping () -> Void) -> some View {
+    frame(height: 44)
+      .contentShape(Rectangle())
+      .onTapGesture(perform: action)
   }
 }
