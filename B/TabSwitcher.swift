@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct TabSwitcher: View {
-  static let rowHeight: CGFloat = 50
+  static let rowHeight: CGFloat = 60
   static let maximumCenteredHeight = rowHeight * 7
 
   let tabs: [BrowserTab]
