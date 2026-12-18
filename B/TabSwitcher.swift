@@ -307,8 +307,9 @@ private struct TabAddressRow: View {
       let parts = tab.addressParts
       let title = tab.displayTitle
       let hasTitle = title != parts.domain
-      let titleFont = UIFont.systemFont(ofSize: 17, weight: isSelected ? .semibold : .medium)
-      let addressFont = hasTitle ? UIFont.systemFont(ofSize: 12) : titleFont
+      let titleFont = UIFont.systemFont(ofSize: 22, weight: isSelected ? .semibold : .medium)
+      let addressFont = tab.isStartPage ? titleFont : UIFont.systemFont(ofSize: 15)
+      let addressOffset: CGFloat = hasTitle ? 14 : 0
       let maxWidth = max(1, geometry.size.width - 88)
       let domainWidth = min(textWidth(parts.domain, font: addressFont), maxWidth)
       let titleWidth = hasTitle ? min(textWidth(title, font: titleFont), maxWidth) : 0
@@ -325,11 +326,11 @@ private struct TabAddressRow: View {
           HStack(spacing: 0) {
             HStack(spacing: 8) {
               FaviconView(tab: tab)
-                .offset(y: showsFullURL && hasTitle ? 12 : 0)
+                .offset(y: showsFullURL ? addressOffset : 0)
               if showsFullURL {
                 Text(verbatim: parts.prefix)
                   .foregroundStyle(.secondary)
-                  .padding(.top, hasTitle ? 20 : 0)
+                  .offset(y: addressOffset)
               }
             }
             .fixedSize(horizontal: true, vertical: false)
@@ -339,14 +340,14 @@ private struct TabAddressRow: View {
 
             Text(verbatim: parts.domain)
               .frame(width: domainWidth)
-              .padding(.top, hasTitle ? 20 : 0)
+              .offset(y: addressOffset)
               .tabTapTarget(onActivate)
               .id(addressAnchor)
 
             Text(verbatim: showsFullURL ? parts.suffix : "")
               .foregroundStyle(.secondary)
               .fixedSize(horizontal: true, vertical: false)
-              .padding(.top, hasTitle ? 20 : 0)
+              .offset(y: addressOffset)
               .tabTapTarget(onActivate)
               .frame(width: wingWidth, alignment: .leading)
           }
@@ -356,7 +357,7 @@ private struct TabAddressRow: View {
               Text(verbatim: title)
                 .font(Font(titleFont))
                 .frame(width: titleWidth)
-                .padding(.bottom, 18)
+                .offset(y: -10)
                 .tabTapTarget(onActivate)
             }
           }
