@@ -56,6 +56,15 @@ struct ContentView: View {
       }
     }
     .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+    #if DEBUG
+    .overlay(alignment: .trailing) {
+      if !isActionMenuVisible {
+        Button("탭") { isActionMenuVisible = true }
+          .buttonStyle(.borderedProminent)
+          .accessibilityIdentifier("debugTabMenuButton")
+      }
+    }
+    #endif
     .background {
       BrowserDownloadPresentation(downloads: browser.downloads,
         canPresent: scenePhase == .active && !isSettingsVisible && !isTranslationVisible && !isAddingGroup)
